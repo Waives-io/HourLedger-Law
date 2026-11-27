@@ -289,3 +289,41 @@ create policy "records: edit" on public.records for update
   with check (org_id = public.my_org() and public.can_see(user_id));
 create policy "records: remove" on public.records for delete
   using (org_id = public.my_org() and public.can_see(user_id));
+
+-- ============================================================
+-- 27.11.2026: sync_log — behind-the-scenes record of failed sends (to Make / to Supabase)
+-- so WAIVES can see where entries get stuck without asking the office.
+-- Holds technical details only: never a client name, note or hours.
+-- The app may only insert; nobody reads it from the app (read it in the dashboard).
+-- Run once in the SQL editor (idempotent).
+-- ============================================================
+create table if not exists public.sync_log (
+  id         bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  firm       text check (char_length(firm) <= 120),
+  org_id     uuid,
+  user_id    uuid default auth.uid(),
+  target     text not null check (target in ('sheet','cloud')),
+  event      text not null check (event in ('fail','recovered')),
+  error      text check (char_length(error) <= 300),
+  pending    int,
+  device     text check (char_length(device) <= 200),
+  version    text check (char_length(version) <= 20)
+);
+create index if not exists sync_log_created_idx on public.sync_log (created_at desc);
+alter table public.sync_log enable row level security;
+revoke all on public.sync_log from anon, authenticated;
+grant insert on public.sync_log to anon, authenticated;
+drop policy if exists sync_log_insert on public.sync_log;
+create policy sync_log_insert on public.sync_log for insert to anon, authenticated with check (true);
+
+-- keep 90 days: every insert sweeps out the old rows
+create or replace function public.sync_log_trim() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.sync_log where created_at < now() - interval '90 days';
+  return null;
+end $$;
+drop trigger if exists sync_log_trim on public.sync_log;
+create trigger sync_log_trim after insert on public.sync_log
+  for each statement execute function public.sync_log_trim();

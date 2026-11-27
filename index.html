@@ -1637,6 +1637,35 @@ function cloudQueue(op){
 const cloudRec    = (rec, op) => state.cloud && cloudQueue(op === "delete" ? { t:"records", op:"delete", match:{ org_id: state.orgInfo.id, id: rec.id } } : { t:"records", op:"upsert", row: recToRow(rec) });
 const cloudClient = (name, op) => state.cloud && cloudQueue(op === "delete" ? { t:"clients", op:"delete", match:{ org_id: state.orgInfo.id, name } } : { t:"clients", op:"upsert", row:{ org_id: state.orgInfo.id, name } });
 const cloudCat    = (cat, op)  => state.cloud && cloudQueue(op === "delete" ? { t:"categories", op:"delete", match:{ org_id: state.orgInfo.id, id: cat.id } } : { t:"categories", op:"upsert", row:{ org_id: state.orgInfo.id, id: cat.id, he: cat.he, en: cat.en, sort: state.categories.findIndex(c => c.id === cat.id) } });
+/* behind-the-scenes sync log (Supabase table sync_log, insert-only, nothing shown to the user):
+   one "fail" row per target per hour while sends keep failing, one "recovered" row once its queue
+   drains. Technical details only: never a client name, note or hours. */
+const SYNC_LOG_KEY = "hourledger.synclog.v1";
+const cleanErr = s => String(s || "").replace(/\([^)]*\)=\([^)]*\)/g, "(…)").replace(/\s+/g, " ").trim().slice(0, 300);
+function syncLog(target, event, error){
+  if(!sb) return;
+  const st = load(SYNC_LOG_KEY, {});
+  const cur = st[target] || {};
+  const now = Date.now();
+  if(event === "fail"){
+    if(cur.failing && now - (cur.at || 0) < 3600e3) return;
+    st[target] = { failing:true, at:now };
+  }else{
+    if(!cur.failing) return;
+    st[target] = { failing:false, at:now };
+  }
+  store(SYNC_LOG_KEY, st);
+  const row = {
+    firm: String(FIRM.name || "").slice(0, 120),
+    org_id: (state.orgInfo && state.orgInfo.id) || null,
+    target, event,
+    error: event === "fail" ? cleanErr(error) : null,
+    pending: target === "sheet" ? state.outbox.length : state.cloudOut.length,
+    device: navigator.userAgent.slice(0, 200),
+    version: APP_VERSION
+  };
+  Promise.resolve(sb.from("sync_log").insert(row)).catch(() => {});
+}
 let cloudFlushing = false;
 async function flushCloud(){
   if(!sb || !state.cloud || cloudFlushing || !state.cloudOut.length) return;
@@ -1651,12 +1680,18 @@ async function flushCloud(){
     if(error){
       const offline = !navigator.onLine || /fetch|network/i.test(String(error.message || ""));
       op.tries = (op.tries || 0) + 1;
-      if(offline || op.tries < 3){ store(K.cloudOut(state.org), state.cloudOut); break; }
+      if(offline || op.tries < 3){
+        store(K.cloudOut(state.org), state.cloudOut);
+        if(!offline) syncLog("cloud", "fail", `${op.t} ${op.op}: ${error.code || ""} ${error.message || error}`);
+        break;
+      }
       console.warn("cloud write dropped", op, error);   // permanent failure — don't block the queue
+      syncLog("cloud", "fail", `dropped ${op.t} ${op.op}: ${error.code || ""} ${error.message || error}`);
     }
     state.cloudOut.shift();
     store(K.cloudOut(state.org), state.cloudOut);
   }
+  if(!state.cloudOut.length) syncLog("cloud", "recovered");
   cloudFlushing = false;
   updateSyncUI();
 }
@@ -1746,22 +1781,28 @@ async function flushOutbox(){
   flushing = true;
   while(state.outbox.length){
     const item = state.outbox[0];
-    let ok = false;
+    let ok = false, err = "";
     const body = JSON.stringify(item);
     try{
       const res = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"}, body });
-      ok = res.ok; if(ok) hookReply(await res.text().catch(() => ""));
+      const txt = await res.text().catch(() => "");
+      ok = res.ok; if(ok) hookReply(txt); else err = `HTTP ${res.status} ${txt.slice(0, 120)}`;
     }catch(e){
       try{
         const res2 = await fetch(url, { method:"POST", headers:{"Content-Type":"text/plain;charset=UTF-8"}, body });
-        ok = res2.ok; if(ok) hookReply(await res2.text().catch(() => ""));
-      }catch(e2){ ok = false; }
+        const txt = await res2.text().catch(() => "");
+        ok = res2.ok; if(ok) hookReply(txt); else err = `HTTP ${res2.status} ${txt.slice(0, 120)}`;
+      }catch(e2){ ok = false; err = String(e2 && e2.message || e2); }
     }
-    if(!ok) break;
+    if(!ok){
+      if(navigator.onLine) syncLog("sheet", "fail", `${item.action || ""}: ${err}`);
+      break;
+    }
     state.outbox.shift();
     store(K.out(state.org), state.outbox);
     updateSyncUI();
   }
+  if(!state.outbox.length) syncLog("sheet", "recovered");
   flushing = false;
   updateSyncUI();
 }
