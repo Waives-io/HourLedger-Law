@@ -122,217 +122,6 @@
         {
           "flow": [
             {
-              "id": 11,
-              "module": "google-sheets:addRow",
-              "version": 2,
-              "parameters": {
-                "__IMTCONN__": 9848355
-              },
-              "filter": {
-                "name": "action = create",
-                "conditions": [
-                  [
-                    {
-                      "a": "{{5.action}}",
-                      "b": "create",
-                      "o": "text:equal"
-                    }
-                  ]
-                ]
-              },
-              "mapper": {
-                "from": "share",
-                "mode": "select",
-                "values": {
-                  "0": "{{formatDate(parseDate(5.date; \"YYYY-MM-DD\"); \"DD/MM/YYYY\")}}",
-                  "1": "{{5.client}}",
-                  "3": "{{5.category}}",
-                  "4": "{{5.notes}}",
-                  "5": "{{5.hours}}",
-                  "6": "{{5.id}}",
-                  "11": "{{5.groupId}}",
-                  "12": "{{5.user}}",
-                  "13": "",
-                  "14": "{{formatDate(now; \"DD/MM/YYYY HH:mm\"; \"Asia/Jerusalem\")}}"
-                },
-                "sheetId": "DB of Hours Reported",
-                "spreadsheetId": "/1O77TyQIcMlOsfLCHLMf0395PajvDkkaIsgCc-7KmAVY",
-                "includesHeaders": true,
-                "insertDataOption": "INSERT_ROWS",
-                "useColumnHeaders": false,
-                "valueInputOption": "USER_ENTERED",
-                "insertUnformatted": false
-              },
-              "metadata": {
-                "designer": {
-                  "x": 600,
-                  "y": -300,
-                  "name": "הוספת שורה חדשה"
-                },
-                "restore": {
-                  "expect": {
-                    "from": {
-                      "label": "Shared with me"
-                    },
-                    "mode": {
-                      "label": "Search by path"
-                    },
-                    "sheetId": {
-                      "label": "DB of Hours Reported"
-                    },
-                    "spreadsheetId": {
-                      "path": [
-                        "שעות לחיוב עו\"ד אורן ויינברג"
-                      ]
-                    },
-                    "includesHeaders": {
-                      "label": "Yes"
-                    },
-                    "insertDataOption": {
-                      "mode": "chose",
-                      "label": "Insert rows"
-                    },
-                    "useColumnHeaders": {
-                      "label": "No"
-                    },
-                    "valueInputOption": {
-                      "mode": "chose",
-                      "label": "User entered"
-                    },
-                    "insertUnformatted": {
-                      "mode": "chose"
-                    }
-                  },
-                  "parameters": {
-                    "__IMTCONN__": {
-                      "data": {
-                        "scoped": "true",
-                        "connection": "google"
-                      },
-                      "label": "Pino's Google connection (p1n0f2p1c@gmail.com)"
-                    }
-                  }
-                },
-                "parameters": [
-                  {
-                    "name": "__IMTCONN__",
-                    "type": "account:google",
-                    "label": "Connection",
-                    "required": true
-                  }
-                ],
-                "expect": [
-                  {
-                    "name": "values",
-                    "spec": [
-                      {
-                        "name": "0",
-                        "type": "text",
-                        "label": "תאריך לחיוב (A)"
-                      },
-                      {
-                        "name": "1",
-                        "type": "text",
-                        "label": "שם לקוח (B)"
-                      },
-                      {
-                        "name": "2",
-                        "type": "text",
-                        "label": "תעריף לשעה (לא כולל מע\"מ) (C)"
-                      },
-                      {
-                        "name": "3",
-                        "type": "text",
-                        "label": "על מה לחייב (D)"
-                      },
-                      {
-                        "name": "4",
-                        "type": "text",
-                        "label": "הערות (E)"
-                      },
-                      {
-                        "name": "5",
-                        "type": "text",
-                        "label": "שעות לדיווח (F)"
-                      },
-                      {
-                        "name": "6",
-                        "type": "text",
-                        "label": "Submission ID (G)"
-                      },
-                      {
-                        "name": "7",
-                        "type": "text",
-                        "label": "סה\"כ לחיוב\n (לא כולל מעמ) (H)"
-                      },
-                      {
-                        "name": "8",
-                        "type": "text",
-                        "label": "מטבע (I)"
-                      },
-                      {
-                        "name": "9",
-                        "type": "text",
-                        "label": "סה\"כ לחיוב\n (כולל מעמ) (J)"
-                      },
-                      {
-                        "name": "10",
-                        "type": "text",
-                        "label": "חודש חיוב (K)"
-                      },
-                      {
-                        "name": "11",
-                        "type": "text",
-                        "label": "groupId (L)"
-                      },
-                      {
-                        "name": "12",
-                        "type": "text",
-                        "label": "משתמש (M)"
-                      },
-                      {
-                        "name": "13",
-                        "type": "text",
-                        "label": "סטטוס (N)"
-                      },
-                      {
-                        "name": "14",
-                        "type": "text",
-                        "label": "עדכון אחרון (O)"
-                      }
-                    ],
-                    "type": "collection",
-                    "label": "Values in columns",
-                    "metadata": [
-                      [
-                        [
-                          "תאריך לחיוב",
-                          "שם לקוח",
-                          "תעריף לשעה (לא כולל מע\"מ)",
-                          "על מה לחייב",
-                          "הערות",
-                          "שעות לדיווח",
-                          "Submission ID",
-                          "סה\"כ לחיוב\n (לא כולל מעמ)",
-                          "מטבע",
-                          "סה\"כ לחיוב\n (כולל מעמ)",
-                          "חודש חיוב",
-                          "groupId",
-                          "משתמש",
-                          "סטטוס",
-                          "עדכון אחרון"
-                        ]
-                      ]
-                    ]
-                  }
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "flow": [
-            {
               "id": 20,
               "module": "google-sheets:filterRows",
               "version": 2,
@@ -340,12 +129,19 @@
                 "__IMTCONN__": 9848355
               },
               "filter": {
-                "name": "action = update",
+                "name": "action = update / create",
                 "conditions": [
                   [
                     {
                       "a": "{{5.action}}",
                       "b": "update",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{5.action}}",
+                      "b": "create",
                       "o": "text:equal"
                     }
                   ]
@@ -1039,6 +835,11 @@
                               "a": "{{20.`__IMTLENGTH__`}}",
                               "b": "0",
                               "o": "number:greater"
+                            },
+                            {
+                              "a": "{{5.action}}",
+                              "b": "update",
+                              "o": "text:equal"
                             }
                           ]
                         ]
@@ -1079,7 +880,7 @@
                           "6": "{{5.id}}",
                           "11": "{{5.groupId}}",
                           "12": "{{5.user}}",
-                          "13": "עודכן",
+                          "13": "{{switch(5.action; \"update\"; \"עודכן\")}}",
                           "14": "{{formatDate(now; \"DD/MM/YYYY HH:mm\"; \"Asia/Jerusalem\")}}"
                         },
                         "sheetId": "DB of Hours Reported",
