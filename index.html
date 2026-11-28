@@ -1103,8 +1103,9 @@ const dynOrgs = () => load(KA.orgs, {});
 function orgCfg(){
   const cfg = orgCfgRaw();
   // a webhook baked into this deployment (FIRM.webhook) always wins — it cannot be
-  // overridden from Settings, Supabase or another device (one site = one office)
-  return FIRM.webhook ? Object.assign({}, cfg, { webhook: FIRM.webhook }) : cfg;
+  // overridden from Settings, Supabase or another device (one site = one office).
+  // The built-in demo account never sends to the office's sheet.
+  return FIRM.webhook && state.org !== "demo" ? Object.assign({}, cfg, { webhook: FIRM.webhook }) : cfg;
 }
 function orgCfgRaw(){
   if(state.cloud && state.orgInfo) return { he: state.orgInfo.name, en: state.orgInfo.name, webhook: state.orgInfo.webhook || "", clients: [], categories: DEFAULT_CATEGORIES };
@@ -1777,6 +1778,9 @@ function hookReply(txt){
 let flushing = false;
 async function flushOutbox(){
   const url = orgCfg().webhook;
+  if(!url && state.org === "demo" && state.outbox.length){   // queued by older builds that sent demo entries to the office
+    state.outbox = []; store(K.out(state.org), state.outbox); updateSyncUI();
+  }
   if(flushing || !url || !state.outbox.length) return;
   flushing = true;
   while(state.outbox.length){
