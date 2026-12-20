@@ -256,6 +256,42 @@ html[dir="rtl"] .group-head .caret{transform:rotate(180deg)}
 .list-item-billing{flex-wrap:wrap}
 .list-item-billing .lname{flex-basis:100%}
 @media (max-width:520px){.list-item-billing .lmail{flex-basis:100%}}
+/* hours report (PDF export): the same markup is the preview in the window and the A4 page */
+.pd-preview{margin-top:16px;border:1px solid var(--line);border-radius:var(--r-md);padding:18px 16px;max-height:52vh;overflow:auto;background:#fff}
+.pd-page{width:703px;background:#fff;padding:0}
+/* html2canvas drops the spaces between Hebrew words unless it places every glyph itself: a hair of letter-spacing makes it do that */
+.pd-page .pdoc,.pd-page .pdoc *{letter-spacing:.01px}
+.pdoc{font-family:'Assistant',system-ui,sans-serif;color:#1f2a37;font-size:12.5px;line-height:1.45;direction:rtl;text-align:right}
+.pdoc .pd-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+.pdoc .pd-logo{height:86px;width:auto;display:block}
+.pdoc .pd-date{font-size:11.5px;color:#5b6675;text-align:left;line-height:1.4}
+.pdoc .pd-date b{display:block;font-size:13px;color:#1f2a37;font-weight:700;direction:ltr}
+.pdoc h1{font-size:24px;font-weight:800;color:#1d3a5f;margin:4px 0 2px}
+.pdoc .pd-sub{font-size:15px;font-weight:700;color:#8a6a3a;margin-bottom:14px}
+.pdoc .pd-sep{margin:0 8px;color:#c9b48f}
+.pdoc h2{font-size:15px;font-weight:800;color:#1d3a5f;margin:18px 0 6px;padding-bottom:4px;border-bottom:2px solid #b8955a}
+.pdoc table{width:100%;border-collapse:collapse;font-size:12px}
+.pdoc th{background:#f4efe6;color:#1d3a5f;font-weight:700;text-align:right;padding:6px 8px;border-bottom:1px solid #d9cdb8}
+.pdoc td{padding:5px 8px;border-bottom:1px solid #ece7de;vertical-align:top}
+.pdoc tfoot td{font-weight:800;border-top:1.5px solid #1d3a5f;border-bottom:none;background:#fbf9f5}
+.pdoc .n{text-align:left;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pdoc tfoot td.n{text-align:left}
+.pdoc .c-date{white-space:nowrap;width:78px}
+.pdoc .c-cat{width:130px}
+.pdoc .c-h{width:48px}
+.pdoc .c-a{width:82px}
+.pdoc .pd-sum{width:62%}
+.pdoc .pd-note{font-size:11.5px;color:#5b6675;margin:8px 0 0}
+.pdoc tr{page-break-inside:avoid}
+@media (max-width:560px){
+  .pd-preview{padding:12px 10px}
+  .pdoc .pd-logo{height:60px}
+  .pdoc h1{font-size:19px}
+  .pdoc .pd-sum{width:100%}
+  .pdoc table{font-size:11.5px}
+  .pdoc th,.pdoc td{padding:5px 5px}
+  .pdoc .c-cat{width:auto}
+}
 .inv-preview{margin-top:16px;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .inv-preview table{width:100%;border-collapse:collapse;font-size:13.5px}
 .inv-preview th,.inv-preview td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
@@ -708,6 +744,26 @@ html[dir="ltr"] select.control{background-position:right 12px center}
   </div>
 </div>
 
+<div class="modal-bg hidden" id="pdfBg">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pdfTitle">
+    <div class="modal-head">
+      <h2 id="pdfTitle" data-i18n="pdfTitle">ייצוא דוח שעות ל-PDF</h2>
+      <button type="button" class="modal-close" id="pdfClose" aria-label="סגירה">✕</button>
+    </div>
+    <div class="inv-client" id="pdfClient"></div>
+    <div class="inv-grid">
+      <label><span data-i18n="fromDate">מתאריך</span><input type="date" class="control" id="pdfFrom"></label>
+      <label><span data-i18n="toDate">עד תאריך</span><input type="date" class="control" id="pdfTo"></label>
+    </div>
+    <span class="err" id="pdfErr" aria-live="polite"></span>
+    <div id="pdfPreview" class="hidden"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="pdfDownload" disabled data-i18n="pdfDownload">הורדת PDF</button>
+      <button type="button" class="btn btn-ghost" id="pdfCancel" data-i18n="cancel">ביטול</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg hidden" id="modalBg">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-head">
@@ -755,11 +811,18 @@ const cloudMode = () => !!sb;
    `invoicing: true` shows the "create invoice" button in the dashboard — only for deployments
    whose Make scenario has the `action = invoice` / `invoice_preview` routes. To onboard another office,
    copy the repo and change these two lines (see .claude/skills/hourledger-new-office).
+   `pdfExport: true` shows a "PDF export" button per client (hours report with rates from the sheet,
+   office logo = firm-logo.png) — needs `pdfWebhook`: a Make scenario that verifies the sign-in token
+   against Supabase and replies with the client's rows (make/HourLedger-PDF.blueprint.json).
    `teams: true` turns on the multi-user office (roles, invites, per-reporter entries) — needs the
    "teams" section of supabase/schema.sql on the project. Off = every account is a one-person office. */
 const FIRM = {
   name: 'עו"ד אורן וינברג',
   invoicing: false,
+  pdfExport: true,     // "ייצוא PDF" per client in the dashboard (signed-in office owner only)
+  // separate Make scenario "HourLedger → PDF" (9300458): checks the Supabase sign-in, then answers with the client's sheet rows.
+  // Separate because the sync scenario runs in order (sequential) and Make allows no webhook reply there.
+  pdfWebhook: "https://hook.eu1.make.com/mdktr6u0zonn8yk5u94sau7prra74gdd",
   teams: false,
   webhook: "https://hook.eu1.make.com/3f461zbp81thyc76u95jzfs3yn6i5p1r"
 };
@@ -851,6 +914,10 @@ const I18N = {
     entryTitle:"דיווח שעות", entrySub:"מילוי מהיר של שעות חיוב ללקוח",
     todayTitle:"הדיווחים האחרונים",
     dashTitle:"דשבורד חיובי שעות", dashSub:"בחרו חיתוך ותקופה",
+    pdfBtn:"ייצוא PDF", pdfTitle:"ייצוא דוח שעות ל-PDF", pdfDownload:"הורדת PDF", pdfMaking:"מכין את הקובץ…",
+    pdfLoading:"טוען את השורות והתעריפים מהגיליון…", pdfErr:"לא הצלחנו להביא את הנתונים מהגיליון. בדקו חיבור לאינטרנט ונסו שוב",
+    pdfNoLines:"אין דיווחים ללקוח הזה בתקופה שנבחרה", pdfMakeErr:"יצירת הקובץ נכשלה. נסו שוב", pdfSaved:"הקובץ ירד למכשיר",
+    pdfAllTime:"כל התקופה", pdfMonth:"חודש", pdfRetry:"נסו שוב",
     invBtn:"הפקת חשבונית", invTitle:"הפקת חשבונית", invEmail:"אימייל הלקוח לשליחת החשבונית", invSend:"אישור ושליחה", cancel:"ביטול",
     invPreview:"הצגת החשבונית לאישור", invLoading:"מחשבים את החשבונית מתוך הגיליון…", invNoLines:"אין שעות לחיוב בטווח הזה",
     invPreviewErr:"לא הצלחנו לקבל את פרטי החשבונית. בדקו את החיבור ונסו שוב", invClientMail:"אימייל לחשבוניות", invMailSaved:"האימייל נשמר", invClientTax:"ח״פ / ע״מ", invTaxSaved:"ח״פ/ע״מ נשמר", invTaxSavedSheet:"ח״פ/ע״מ נשמר — הלקוח נוסף לטבלת התעריפים בגיליון", errTaxId:"ח״פ/ע״מ = 9 ספרות", invNoTax:"חסר ח״פ/ע״מ — יש להשלים בהגדרות → רשימת לקוחות", invTaxLine:"ח״פ / ע״מ",
@@ -955,6 +1022,10 @@ const I18N = {
     entryTitle:"Time entry", entrySub:"Log billable hours for a client",
     todayTitle:"Recent entries",
     dashTitle:"Hours dashboard", dashSub:"Choose a breakdown and a period",
+    pdfBtn:"Export PDF", pdfTitle:"Export hours report to PDF", pdfDownload:"Download PDF", pdfMaking:"Preparing the file…",
+    pdfLoading:"Loading rows and rates from the sheet…", pdfErr:"Could not fetch the data from the sheet. Check the connection and try again",
+    pdfNoLines:"No entries for this client in the selected period", pdfMakeErr:"Creating the file failed. Try again", pdfSaved:"The file was downloaded",
+    pdfAllTime:"All time", pdfMonth:"Month", pdfRetry:"Try again",
     invBtn:"Create invoice", invTitle:"Create invoice", invEmail:"Client email for the invoice", invSend:"Approve & send", cancel:"Cancel",
     invPreview:"Show invoice for approval", invLoading:"Calculating the invoice from the sheet…", invNoLines:"No billable hours in this range",
     invPreviewErr:"Could not fetch the invoice details. Check the connection and try again", invClientMail:"Invoice email", invMailSaved:"Email saved", invClientTax:"Company / VAT no.", invTaxSaved:"Company no. saved", invTaxSavedSheet:"Company no. saved — client added to the rates sheet", errTaxId:"Company no. = 9 digits", invNoTax:"Missing company / VAT no. — add it in Settings → Clients", invTaxLine:"Company / VAT no.",
@@ -2331,7 +2402,9 @@ function renderDash(){
     const count = rows.length + " " + (rows.length === 1 ? t().entry : t().entries);
     const tools = mode === "client" && FIRM.invoicing && orgCfg().webhook && isOwner()
       ? `<div class="group-tools"><button type="button" class="btn btn-ghost btn-sm" data-invoice="${esc(k)}"${validTaxId(clientTaxId(k)) ? "" : ` data-notax="1" title="${esc(t().invNoTax)}"`}>${esc(t().invBtn)} · ${esc(k)}</button></div>` : "";
-    const inner = subTreeHTML(k, rows, mode) + tools;
+    const pdfTool = mode === "client" && FIRM.pdfExport && FIRM.pdfWebhook && state.cloud && isOwner()
+      ? `<div class="group-tools"><button type="button" class="btn btn-ghost btn-sm" data-pdf="${esc(k)}">${esc(t().pdfBtn)} · ${esc(k)}</button></div>` : "";
+    const inner = subTreeHTML(k, rows, mode) + tools + pdfTool;
     return `<div class="group">
       <button type="button" class="group-head" data-group="${esc(k)}" aria-expanded="${open}">
         <span class="caret">▶</span>
@@ -2668,9 +2741,16 @@ const money = (n, cur) => (Math.round(n * 100) / 100).toLocaleString(state.lang 
 /* Ask Make for the invoice lines (rates live in the office sheet, never in the app).
    Sent form-encoded so the browser needs no CORS preflight; Make answers via a Webhook Response
    (plain text, one row per line — no JSON building inside Make). */
-async function fetchPreview(inp){
-  const url = orgCfg().webhook;
-  const body = new URLSearchParams({ action:"invoice_preview", client: invClient, clientId: clientTaxId(invClient), from: inp.from, to: inp.to, org: state.org || "", user: state.user || "" });
+async function fetchPreview(inp, client, pdf){
+  client = client || invClient;
+  const url = pdf ? FIRM.pdfWebhook : orgCfg().webhook;
+  const body = new URLSearchParams({ action:"invoice_preview", client, clientId: clientTaxId(client), from: inp.from, to: inp.to, org: state.org || "", user: state.user || "" });
+  if(pdf){   // the PDF scenario reads the office's sheet only for a signed-in member of this office
+    let session = null;
+    try{ session = (await sb.auth.getSession()).data.session; }catch(e){}
+    if(!session) throw new Error("not signed in");
+    body.set("token", session.access_token);
+  }
   const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
   try{
     const res = await fetch(url, { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" }, body, signal: ctrl.signal });
@@ -2743,6 +2823,192 @@ $("#invCancel").addEventListener("click", closeInvoice);
 $("#invClose").addEventListener("click", closeInvoice);
 $("#invBg").addEventListener("click", e => { if(e.target === $("#invBg")) closeInvoice(); });
 $("#invEmail").addEventListener("keydown", e => { if(e.key === "Enter"){ if($("#invSend").classList.contains("hidden")) previewInvoice(); else sendInvoice(); } });
+
+/* ---------- Hours report → PDF (FIRM.pdfExport) ----------
+   Per client, for the dashboard's date range (editable in the window). The rows and the rates come
+   from the office sheet through the same Make route as the invoice preview (`invoice_preview`):
+   one text line per sheet row, date|activity|notes|hours|rate|currency. Rows marked "בוטל" are left out
+   by the scenario. The document is always in Hebrew (it goes to the office's clients):
+   office logo top right, "as of" date top left, a summary per month, then every month in detail.
+   html2pdf is loaded only when a file is made, so the app itself stays light. */
+const HTML2PDF_SRC = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+const HTML2PDF_SRI = "sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==";
+const HE_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+let pdfClient = "", pdfData = null, pdfSeq = 0, pdfLogoData = "";
+const pdfNum = v => { const n = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(n) ? n : 0; };
+const pdfCur = v => /usd|\$|דולר/i.test(v || "") ? "USD" : /eur|€|אירו/i.test(v || "") ? "EUR" : "NIS";
+const pdfSym = c => c === "USD" ? "$" : c === "EUR" ? "€" : "₪";
+const pdfMoney = n => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pdfHours = h => String(Math.round(h * 100) / 100);
+const pd2 = n => String(n).padStart(2, "0");
+const pdfToday = () => { const d = new Date(); return `${pd2(d.getDate())}/${pd2(d.getMonth() + 1)}/${d.getFullYear()}`; };
+
+/* sheet lines → rows sorted by date, grouped by month */
+function pdfModel(lines){
+  const rows = (lines || []).map((x, i) => {
+    const m = String(x.date || "").match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+    if(!m) return null;
+    const d = +m[1], mo = +m[2], y = +m[3];
+    const hours = pdfNum(x.hours), rate = pdfNum(x.rate);
+    return { i, d, mo, y, key: y * 100 + mo, sort: (y * 100 + mo) * 100 + d,
+      date: `${pd2(d)}/${pd2(mo)}/${y}`, category: (x.category || "").trim(), notes: (x.notes || "").trim(),
+      hours, rate, amount: hours * rate, currency: pdfCur(x.currency) };
+  }).filter(Boolean).sort((a, b) => a.sort - b.sort || a.i - b.i);
+  const months = [];
+  rows.forEach(r => {
+    let g = months[months.length - 1];
+    if(!g || g.key !== r.key){ g = { key: r.key, y: r.y, mo: r.mo, label: `${HE_MONTHS[r.mo - 1]} ${r.y}`, rows: [], hours: 0, amount: 0 }; months.push(g); }
+    g.rows.push(r); g.hours += r.hours; g.amount += r.amount;
+  });
+  const rates = [...new Set(rows.filter(r => r.rate).map(r => r.rate))];
+  return { rows, months, currency: rows.length ? rows[0].currency : "NIS", rates,
+    hours: rows.reduce((a, r) => a + r.hours, 0), amount: rows.reduce((a, r) => a + r.amount, 0) };
+}
+function pdfPeriodLabel(md){
+  const a = md.months[0], b = md.months[md.months.length - 1];
+  if(!a) return "";
+  if(a.key === b.key) return a.label;
+  return a.y === b.y ? `${HE_MONTHS[a.mo - 1]} – ${HE_MONTHS[b.mo - 1]} ${b.y}` : `${a.label} – ${b.label}`;
+}
+function pdfFileName(client, md){
+  const a = md.months[0], b = md.months[md.months.length - 1];
+  const mm = g => `${pd2(g.mo)}.${String(g.y).slice(2)}`;
+  const safe = client.replace(/"/g, "״").replace(/[\\\/:*?<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const span = !a ? "" : a.key === b.key ? ` לחודש ${mm(a)}` : ` לחודשים ${mm(a)} - ${mm(b)}`;
+  return `רישום שעות ${safe}${span}.pdf`;
+}
+/* the document itself — the same markup is the on-screen preview and the PDF page */
+function pdfDocHTML(client, md){
+  const sym = pdfSym(md.currency);
+  const amountHead = `סכום (${sym})`;
+  const rateLine = md.rates.length
+    ? `תעריף שעתי: ${md.rates.map(r => `${pdfMoney(r).replace(/\.00$/, "")} ${sym}`).join(" / ")}. החיוב מחושב ביחידות של רבע שעה.`
+    : "החיוב מחושב ביחידות של רבע שעה.";
+  const summary = `<table class="pd-sum">
+      <thead><tr><th>חודש</th><th class="n">שעות</th><th class="n">${amountHead}</th></tr></thead>
+      <tbody>${md.months.map(g => `<tr><td>${esc(g.label)}</td><td class="n">${pdfHours(g.hours)}</td><td class="n">${pdfMoney(g.amount)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>סך הכול</td><td class="n">${pdfHours(md.hours)}</td><td class="n">${pdfMoney(md.amount)}</td></tr></tfoot>
+    </table>`;
+  const detail = md.months.map(g => `<section class="pd-month">
+      <h2>${esc(g.label)}</h2>
+      <table class="pd-lines">
+        <thead><tr><th class="c-date">תאריך</th><th class="c-cat">סוג הפעולה</th><th>פירוט</th><th class="n c-h">שעות</th><th class="n c-a">${amountHead}</th></tr></thead>
+        <tbody>${g.rows.map(r => `<tr><td class="c-date">${r.date}</td><td class="c-cat">${esc(r.category || "—")}</td><td>${esc(r.notes || "—")}</td><td class="n c-h">${pdfHours(r.hours)}</td><td class="n c-a">${pdfMoney(r.amount)}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td colspan="3">סך הכול ${esc(g.label)}</td><td class="n c-h">${pdfHours(g.hours)}</td><td class="n c-a">${pdfMoney(g.amount)}</td></tr></tfoot>
+      </table>
+    </section>`).join("");
+  return `<div class="pdoc" dir="rtl" lang="he">
+    <div class="pd-head">
+      <img class="pd-logo" src="${pdfLogoData || "firm-logo.png"}" alt="${esc(FIRM.name || "")}">
+      <div class="pd-date">נכון ליום<b>${pdfToday()}</b></div>
+    </div>
+    <h1>רישום שעות עבודה</h1>
+    <div class="pd-sub">${esc(client)}<span class="pd-sep">|</span>${esc(pdfPeriodLabel(md))}</div>
+    <h2>סיכום</h2>
+    ${summary}
+    <p class="pd-note">${esc(rateLine)}</p>
+    ${detail}
+  </div>`;
+}
+function pdfSetState(kind, msg){
+  const box = $("#pdfPreview"), btn = $("#pdfDownload");
+  $("#pdfErr").textContent = kind === "error" ? msg : "";
+  btn.textContent = kind === "error" ? t().pdfRetry : t().pdfDownload;
+  btn.dataset.retry = kind === "error" ? "1" : "";
+  btn.disabled = kind === "loading" || kind === "empty";
+  if(kind === "loading" || kind === "empty"){ box.classList.remove("hidden"); box.innerHTML = `<div class="inv-wait">${esc(msg)}</div>`; }
+  else if(kind === "error"){ box.classList.add("hidden"); box.innerHTML = ""; }
+}
+async function pdfLoad(){
+  const from = $("#pdfFrom").value, to = $("#pdfTo").value;
+  pdfData = null;
+  if(from && to && from > to){ pdfSetState("error", t().errRange); $("#pdfDownload").disabled = true; return; }
+  const seq = ++pdfSeq;
+  pdfSetState("loading", t().pdfLoading);
+  try{
+    const d = await fetchPreview({ from, to }, pdfClient, true);
+    if(seq !== pdfSeq) return;                       // the dates changed while we waited
+    const md = pdfModel(d.lines);
+    if(!md.rows.length){ pdfSetState("empty", t().pdfNoLines); return; }
+    pdfData = md;
+    const box = $("#pdfPreview");
+    box.classList.remove("hidden");
+    box.innerHTML = `<div class="pd-preview">${pdfDocHTML(pdfClient, md)}</div>`;
+    pdfSetState("ready");
+  }catch(e){
+    if(seq !== pdfSeq) return;
+    console.warn("pdf data failed", e);
+    pdfSetState("error", t().pdfErr);
+  }
+}
+function openPdf(client){
+  pdfClient = client;
+  $("#pdfClient").textContent = client;
+  $("#pdfFrom").value = state.rangeFrom; $("#pdfTo").value = state.rangeTo;
+  DP.refresh($("#pdfFrom")); DP.refresh($("#pdfTo"));
+  $("#pdfBg").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+  pdfLoad();
+}
+function closePdf(){
+  pdfSeq++;
+  $("#pdfBg").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+function loadScript(src){
+  return new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
+    if(src === HTML2PDF_SRC && HTML2PDF_SRI) s.integrity = HTML2PDF_SRI;
+    s.onload = ok; s.onerror = () => { s.remove(); no(new Error("load " + src)); };
+    document.head.appendChild(s);
+  });
+}
+async function pdfLogo(){
+  if(pdfLogoData) return;
+  try{
+    const blob = await (await fetch("firm-logo.png", { cache: "force-cache" })).blob();
+    pdfLogoData = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  }catch(e){ /* the document still works without the logo */ }
+}
+async function downloadPdf(){
+  const btn = $("#pdfDownload");
+  if(btn.dataset.retry){ pdfLoad(); return; }
+  if(!pdfData) return;
+  btn.disabled = true; btn.textContent = t().pdfMaking;
+  try{
+    await Promise.all([window.html2pdf ? null : loadScript(HTML2PDF_SRC), pdfLogo(), document.fonts ? document.fonts.ready : null]);
+    const el = document.createElement("div");
+    el.className = "pd-page";
+    el.innerHTML = pdfDocHTML(pdfClient, pdfData);
+    await window.html2pdf().set({
+      margin: [12, 12, 14, 12],
+      filename: pdfFileName(pdfClient, pdfData),
+      image: { type: "jpeg", quality: 0.92 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "h2", ".pd-head"] }
+    }).from(el).toPdf().get("pdf").then(pdf => {
+      const n = pdf.internal.getNumberOfPages();
+      if(n < 2) return;
+      for(let i = 1; i <= n; i++){
+        pdf.setPage(i); pdf.setFontSize(9); pdf.setTextColor(120);
+        pdf.text(`${i} / ${n}`, pdf.internal.pageSize.getWidth() / 2, pdf.internal.pageSize.getHeight() - 7, { align: "center" });
+      }
+    }).save();
+    toast(t().pdfSaved);
+  }catch(e){
+    console.warn("pdf make failed", e);
+    toast(t().pdfMakeErr, 4000);
+  }finally{
+    btn.disabled = false; btn.textContent = t().pdfDownload;
+  }
+}
+["#pdfFrom", "#pdfTo"].forEach(sel => $(sel).addEventListener("change", pdfLoad));
+$("#pdfDownload").addEventListener("click", downloadPdf);
+$("#pdfCancel").addEventListener("click", closePdf);
+$("#pdfClose").addEventListener("click", closePdf);
+$("#pdfBg").addEventListener("click", e => { if(e.target === $("#pdfBg")) closePdf(); });
 
 function closeModal(){
   state.editingId = null;
@@ -2943,6 +3209,8 @@ document.addEventListener("click", e => {
   if(head){ state.openGroups[head.dataset.group] = !state.openGroups[head.dataset.group]; renderDash(); return; }
   const inv = e.target.closest("[data-invoice]");
   if(inv){ if(inv.dataset.notax){ toast(t().invNoTax); return; } openInvoice(inv.dataset.invoice); return; }
+  const pdfb = e.target.closest("[data-pdf]");
+  if(pdfb){ openPdf(pdfb.dataset.pdf); return; }
   const ed = e.target.closest("[data-edit]");
   if(ed){ openModal(ed.dataset.edit); return; }
   const del = e.target.closest("[data-del]");
@@ -3065,7 +3333,7 @@ function installPasswordToggles(){
 }
 
 /* boot */
-attachDatePicker($("#rangeFrom")); attachDatePicker($("#rangeTo")); attachDatePicker($("#invFrom")); attachDatePicker($("#invTo"));
+attachDatePicker($("#rangeFrom")); attachDatePicker($("#rangeTo")); attachDatePicker($("#invFrom")); attachDatePicker($("#invTo")); attachDatePicker($("#pdfFrom")); attachDatePicker($("#pdfTo"));
 if("serviceWorker" in navigator && location.protocol === "https:"){ navigator.serviceWorker.register("sw.js").catch(() => {}); }
 installPasswordToggles();
 $("#logoHead").src = LOGO_SRC;
