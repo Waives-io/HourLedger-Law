@@ -812,13 +812,17 @@ const cloudMode = () => !!sb;
    whose Make scenario has the `action = invoice` / `invoice_preview` routes. To onboard another office,
    copy the repo and change these two lines (see .claude/skills/hourledger-new-office).
    `pdfExport: true` shows a "PDF export" button per client (hours report with rates from the sheet,
-   office logo = firm-logo.png) — needs the `invoice_preview` route in the office's Make scenario.
+   office logo = firm-logo.png) — needs `pdfWebhook`: a Make scenario that verifies the sign-in token
+   against Supabase and replies with the client's rows (make/HourLedger-PDF.blueprint.json).
    `teams: true` turns on the multi-user office (roles, invites, per-reporter entries) — needs the
    "teams" section of supabase/schema.sql on the project. Off = every account is a one-person office. */
 const FIRM = {
   name: 'עו"ד אורן וינברג',
   invoicing: false,
-  pdfExport: true,     // "ייצוא PDF" per client in the dashboard: needs the `invoice_preview` route in the Make scenario
+  pdfExport: true,     // "ייצוא PDF" per client in the dashboard (signed-in office owner only)
+  // separate Make scenario "HourLedger → PDF" (9300458): checks the Supabase sign-in, then answers with the client's sheet rows.
+  // Separate because the sync scenario runs in order (sequential) and Make allows no webhook reply there.
+  pdfWebhook: "https://hook.eu1.make.com/mdktr6u0zonn8yk5u94sau7prra74gdd",
   teams: false,
   webhook: "https://hook.eu1.make.com/3f461zbp81thyc76u95jzfs3yn6i5p1r"
 };
@@ -2398,7 +2402,7 @@ function renderDash(){
     const count = rows.length + " " + (rows.length === 1 ? t().entry : t().entries);
     const tools = mode === "client" && FIRM.invoicing && orgCfg().webhook && isOwner()
       ? `<div class="group-tools"><button type="button" class="btn btn-ghost btn-sm" data-invoice="${esc(k)}"${validTaxId(clientTaxId(k)) ? "" : ` data-notax="1" title="${esc(t().invNoTax)}"`}>${esc(t().invBtn)} · ${esc(k)}</button></div>` : "";
-    const pdfTool = mode === "client" && FIRM.pdfExport && orgCfg().webhook && isOwner()
+    const pdfTool = mode === "client" && FIRM.pdfExport && FIRM.pdfWebhook && state.cloud && isOwner()
       ? `<div class="group-tools"><button type="button" class="btn btn-ghost btn-sm" data-pdf="${esc(k)}">${esc(t().pdfBtn)} · ${esc(k)}</button></div>` : "";
     const inner = subTreeHTML(k, rows, mode) + tools + pdfTool;
     return `<div class="group">
@@ -2737,10 +2741,16 @@ const money = (n, cur) => (Math.round(n * 100) / 100).toLocaleString(state.lang 
 /* Ask Make for the invoice lines (rates live in the office sheet, never in the app).
    Sent form-encoded so the browser needs no CORS preflight; Make answers via a Webhook Response
    (plain text, one row per line — no JSON building inside Make). */
-async function fetchPreview(inp, client){
+async function fetchPreview(inp, client, pdf){
   client = client || invClient;
-  const url = orgCfg().webhook;
+  const url = pdf ? FIRM.pdfWebhook : orgCfg().webhook;
   const body = new URLSearchParams({ action:"invoice_preview", client, clientId: clientTaxId(client), from: inp.from, to: inp.to, org: state.org || "", user: state.user || "" });
+  if(pdf){   // the PDF scenario reads the office's sheet only for a signed-in member of this office
+    let session = null;
+    try{ session = (await sb.auth.getSession()).data.session; }catch(e){}
+    if(!session) throw new Error("not signed in");
+    body.set("token", session.access_token);
+  }
   const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
   try{
     const res = await fetch(url, { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" }, body, signal: ctrl.signal });
@@ -2916,7 +2926,7 @@ async function pdfLoad(){
   const seq = ++pdfSeq;
   pdfSetState("loading", t().pdfLoading);
   try{
-    const d = await fetchPreview({ from, to }, pdfClient);
+    const d = await fetchPreview({ from, to }, pdfClient, true);
     if(seq !== pdfSeq) return;                       // the dates changed while we waited
     const md = pdfModel(d.lines);
     if(!md.rows.length){ pdfSetState("empty", t().pdfNoLines); return; }

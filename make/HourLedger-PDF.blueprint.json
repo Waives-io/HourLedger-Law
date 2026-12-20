@@ -1,0 +1,426 @@
+{
+  "name": "HourLedger → PDF (תצוגה מקדימה)",
+  "flow": [
+    {
+      "id": 5,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": 4328910,
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "בקשה מהאפליקציה"
+        }
+      }
+    },
+    {
+      "id": 50,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": false,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "ca": "",
+        "qs": [],
+        "url": "https://aqzkmmqhaxdyolgrjfnv.supabase.co/rest/v1/orgs?select=id,name&id=eq.{{5.org}}",
+        "gzip": true,
+        "method": "get",
+        "headers": [
+          {
+            "name": "apikey",
+            "value": "sb_publishable_G_xmgKDTydoWQK4NaRDA5A_DWrEkBTe"
+          },
+          {
+            "name": "Authorization",
+            "value": "Bearer {{5.token}}"
+          }
+        ],
+        "timeout": "10",
+        "useMtls": false,
+        "authPass": "",
+        "authUser": "",
+        "bodyType": "",
+        "serializeUrl": false,
+        "shareCookies": false,
+        "parseResponse": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "followAllRedirects": false,
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "בדיקת משתמש מחובר (Supabase)"
+        }
+      }
+    },
+    {
+      "id": 60,
+      "filter": {
+        "name": "משתמש מחובר מהמשרד",
+        "conditions": [
+          [
+            {
+              "a": "{{50.statusCode}}",
+              "b": "200",
+              "o": "number:equal"
+            },
+            {
+              "a": "{{get(map(50.data; \"id\"); 1)}}",
+              "b": "ccd69c08-bf71-434b-84d1-c0ccea3467b5",
+              "o": "text:equal"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "from": "share",
+        "limit": "500",
+        "filter": [
+          [
+            {
+              "a": "B",
+              "b": "{{5.client}}",
+              "o": "text:equal"
+            }
+          ]
+        ],
+        "sheetId": "DB of Hours Reported",
+        "sortOrder": "asc",
+        "spreadsheetId": "/1O77TyQIcMlOsfLCHLMf0395PajvDkkaIsgCc-7KmAVY",
+        "tableFirstRow": "A1:Z1",
+        "includesHeaders": true,
+        "valueRenderOption": "FORMATTED_VALUE",
+        "dateTimeRenderOption": "FORMATTED_STRING"
+      },
+      "module": "google-sheets:filterRows",
+      "version": 2,
+      "metadata": {
+        "restore": {
+          "expect": {
+            "from": {
+              "label": "Select from all"
+            },
+            "orderBy": {
+              "mode": "chose"
+            },
+            "sheetId": {
+              "mode": "chose",
+              "label": "DB of Hours Reported"
+            },
+            "sortOrder": {
+              "mode": "chose",
+              "label": "Ascending"
+            },
+            "tableFirstRow": {
+              "label": "A-Z"
+            },
+            "includesHeaders": {
+              "mode": "chose",
+              "label": "Yes"
+            },
+            "valueRenderOption": {
+              "mode": "chose",
+              "label": "Formatted value"
+            },
+            "dateTimeRenderOption": {
+              "mode": "chose",
+              "label": "Formatted string"
+            }
+          },
+          "parameters": {
+            "__IMTCONN__": {
+              "data": {
+                "scoped": "true",
+                "connection": "google"
+              },
+              "label": "Pino's Google connection (p1n0f2p1c@gmail.com)"
+            }
+          }
+        },
+        "designer": {
+          "x": 600,
+          "y": 600,
+          "name": "שורות הלקוח (תצוגה מקדימה / PDF)"
+        },
+        "interface": [
+          {
+            "name": "__ROW_NUMBER__",
+            "type": "number",
+            "label": "Row number"
+          },
+          {
+            "name": "__SPREADSHEET_ID__",
+            "type": "text",
+            "label": "Spreadsheet ID"
+          },
+          {
+            "name": "__SHEET__",
+            "type": "text",
+            "label": "Sheet"
+          },
+          {
+            "name": "0",
+            "type": "text",
+            "label": "תאריך לחיוב (A)"
+          },
+          {
+            "name": "1",
+            "type": "text",
+            "label": "שם לקוח (B)"
+          },
+          {
+            "name": "2",
+            "type": "text",
+            "label": "תעריף לשעה (לא כולל מע\"מ) (C)"
+          },
+          {
+            "name": "3",
+            "type": "text",
+            "label": "על מה לחייב (D)"
+          },
+          {
+            "name": "4",
+            "type": "text",
+            "label": "הערות (E)"
+          },
+          {
+            "name": "5",
+            "type": "text",
+            "label": "שעות לדיווח (F)"
+          },
+          {
+            "name": "6",
+            "type": "text",
+            "label": "Submission ID (G)"
+          },
+          {
+            "name": "7",
+            "type": "text",
+            "label": "סה\"כ לחיוב  (לא כולל מעמ) (H)"
+          },
+          {
+            "name": "8",
+            "type": "text",
+            "label": "מטבע (I)"
+          },
+          {
+            "name": "9",
+            "type": "text",
+            "label": "סה\"כ לחיוב  (כולל מעמ) (J)"
+          },
+          {
+            "name": "10",
+            "type": "text",
+            "label": "חודש חיוב (K)"
+          },
+          {
+            "name": "11",
+            "type": "text",
+            "label": "groupId (L)"
+          },
+          {
+            "name": "12",
+            "type": "text",
+            "label": "משתמש (M)"
+          },
+          {
+            "name": "13",
+            "type": "text",
+            "label": "סטטוס (N)"
+          },
+          {
+            "name": "14",
+            "type": "text",
+            "label": "עדכון אחרון (O)"
+          },
+          {
+            "name": "15",
+            "type": "text",
+            "label": "(P)"
+          },
+          {
+            "name": "16",
+            "type": "text",
+            "label": "(Q)"
+          },
+          {
+            "name": "17",
+            "type": "text",
+            "label": "(R)"
+          },
+          {
+            "name": "18",
+            "type": "text",
+            "label": "(S)"
+          },
+          {
+            "name": "19",
+            "type": "text",
+            "label": "(T)"
+          },
+          {
+            "name": "20",
+            "type": "text",
+            "label": "(U)"
+          },
+          {
+            "name": "21",
+            "type": "text",
+            "label": "(V)"
+          },
+          {
+            "name": "22",
+            "type": "text",
+            "label": "(W)"
+          },
+          {
+            "name": "23",
+            "type": "text",
+            "label": "(X)"
+          },
+          {
+            "name": "24",
+            "type": "text",
+            "label": "(Y)"
+          },
+          {
+            "name": "25",
+            "type": "text",
+            "label": "(Z)"
+          }
+        ]
+      },
+      "parameters": {
+        "__IMTCONN__": 9848355
+      }
+    },
+    {
+      "id": 61,
+      "filter": {
+        "name": "בטווח התאריכים, לא בוטל",
+        "conditions": [
+          [
+            {
+              "a": "{{60.`13`}}",
+              "b": "בוטל",
+              "o": "text:notequal"
+            },
+            {
+              "a": "{{parseDate(60.`0`; \"DD/MM/YYYY\")}}",
+              "b": "{{if(5.from; parseDate(5.from; \"YYYY-MM-DD\"); parseDate(\"1900-01-01\"; \"YYYY-MM-DD\"))}}",
+              "o": "date:greaterorequal"
+            },
+            {
+              "a": "{{parseDate(60.`0`; \"DD/MM/YYYY\")}}",
+              "b": "{{if(5.to; parseDate(5.to; \"YYYY-MM-DD\"); parseDate(\"2099-12-31\"; \"YYYY-MM-DD\"))}}",
+              "o": "date:lessorequal"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "value": "{{replace(replace(60.`0`; \"|\"; \"/\"); newline; \" \")}}|{{replace(replace(60.`3`; \"|\"; \"/\"); newline; \" \")}}|{{replace(replace(60.`4`; \"|\"; \"/\"); newline; \" \")}}|{{60.`5`}}|{{ifempty(60.`2`; 0)}}|{{ifempty(60.`8`; \"NIS\")}}"
+      },
+      "module": "util:TextAggregator",
+      "version": 1,
+      "metadata": {
+        "expect": [
+          {
+            "name": "value",
+            "type": "text",
+            "label": "Text"
+          }
+        ],
+        "restore": {
+          "extra": {
+            "feeder": {
+              "label": "שורות הלקוח (תצוגה מקדימה) [60]"
+            }
+          }
+        },
+        "designer": {
+          "x": 900,
+          "y": 600,
+          "name": "שורות החשבונית כטקסט"
+        }
+      },
+      "parameters": {
+        "feeder": 60,
+        "rowSeparator": "\n"
+      }
+    },
+    {
+      "id": 62,
+      "mapper": {
+        "body": "{{61.text}}",
+        "status": 200,
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "text/plain; charset=utf-8"
+          },
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          }
+        ]
+      },
+      "module": "gateway:WebhookRespond",
+      "version": 1,
+      "metadata": {
+        "restore": {
+          "expect": {
+            "headers": {
+              "mode": "chose",
+              "items": [
+                null,
+                null,
+                null
+              ]
+            }
+          }
+        },
+        "designer": {
+          "x": 1200,
+          "y": 600,
+          "name": "תשובה לאפליקציה"
+        }
+      },
+      "parameters": {}
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "zone": "eu1.make.com"
+  }
+}
